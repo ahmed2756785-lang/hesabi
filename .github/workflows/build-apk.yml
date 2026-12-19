@@ -54,6 +54,9 @@ jobs:
           open(p, 'w', encoding='utf-8').write(s)
           PY
       - run: flutter pub get
+      - name: Replace retired jcenter repo in plugins
+        run: |
+          find "$PUB_CACHE/hosted" -path "*/android/build.gradle" -exec sed -i 's/jcenter()/mavenCentral()/g' {} +
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
