@@ -4,10 +4,13 @@ import '../models/models.dart';
 import '../services/database.dart';
 import '../services/voice_parser.dart';
 import '../utils/format.dart';
+import '../widgets/app_logo.dart';
 import '../widgets/customer_form.dart';
 import '../widgets/voice_dialog.dart';
 import 'customer_screen.dart';
 import 'settings_screen.dart';
+
+enum _Filter { all, debtors, settled, credit }
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -21,6 +24,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _search = TextEditingController();
   List<CustomerSummary> _items = [];
   bool _loading = true;
+  _Filter _filter = _Filter.all;
 
   @override
   void initState() {
@@ -43,6 +47,19 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  List<CustomerSummary> get _visible => _items.where((s) {
+        switch (_filter) {
+          case _Filter.all:
+            return true;
+          case _Filter.debtors:
+            return s.balance > 0.005;
+          case _Filter.settled:
+            return s.balance.abs() <= 0.005;
+          case _Filter.credit:
+            return s.balance < -0.005;
+        }
+      }).toList();
+
   Future<void> _open(int customerId, {ParsedVoiceEntry? prefill}) async {
     await Navigator.push(
       context,
@@ -62,8 +79,8 @@ class _HomeScreenState extends State<HomeScreen> {
     await _open(id);
   }
 
-  /// Voice quick entry: "أحمد دين 5000 قماش" → opens that customer's
-  /// entry form pre-filled. Offers to create the customer if unknown.
+  /// Voice quick entry: "أحمد دين 5000 قماش" opens that customer's entry
+  /// form pre-filled. Offers to create the customer if unknown.
   Future<void> _voiceEntry() async {
     final text = await showVoiceDialog(context);
     if (text == null || !mounted) return;
@@ -128,18 +145,29 @@ class _HomeScreenState extends State<HomeScreen> {
       (sum, s) => s.balance > 0 ? sum + s.balance : sum,
     );
     final debtors = _items.where((s) => s.balance > 0.005).length;
+    final visible = _visible;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('حسابي'),
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppLogo(size: 28),
+            SizedBox(width: 8),
+            Text('حسابي'),
+          ],
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.settings_outlined),
             tooltip: 'الإعدادات',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              );
+              await _load();
+            },
           ),
         ],
       ),
@@ -150,7 +178,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: _summaryCard(totalReceivable, debtors),
           ),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: TextField(
               controller: _search,
               onChanged: (_) => _load(),
@@ -164,29 +192,44 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                _chip(_Filter.all, 'الكل'),
+                _chip(_Filter.debtors, 'مدينون'),
+                _chip(_Filter.settled, 'مسددون'),
+                _chip(_Filter.credit, 'رصيد دائن'),
+              ],
+            ),
+          ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : RefreshIndicator(
                     onRefresh: _load,
-                    child: _items.isEmpty
+                    child: visible.isEmpty
                         ? ListView(
-                            children: const [
-                              SizedBox(height: 120),
+                            children: [
+                              const SizedBox(height: 120),
                               Center(
                                 child: Text(
-                                  'لا يوجد عملاء. أضف عميلاً جديداً للبدء',
+                                  _items.isEmpty
+                                      ? 'لا يوجد عملاء. أضف عميلاً جديداً للبدء'
+                                      : 'لا يوجد عملاء في هذا التصنيف',
                                   textAlign: TextAlign.center,
                                 ),
                               ),
                             ],
                           )
                         : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-                            itemCount: _items.length,
+                            padding:
+                                const EdgeInsets.fromLTRB(16, 4, 16, 100),
+                            itemCount: visible.length,
                             separatorBuilder: (_, __) =>
                                 const SizedBox(height: 8),
-                            itemBuilder: (_, i) => _customerTile(_items[i]),
+                            itemBuilder: (_, i) => _customerTile(visible[i]),
                           ),
                   ),
           ),
@@ -213,6 +256,12 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  Widget _chip(_Filter f, String label) => ChoiceChip(
+        label: Text(label),
+        selected: _filter == f,
+        onSelected: (_) => setState(() => _filter = f),
+      );
 
   Widget _summaryCard(double total, int debtors) {
     final theme = Theme.of(context);

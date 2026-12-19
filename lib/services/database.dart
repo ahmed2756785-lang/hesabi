@@ -7,6 +7,8 @@ class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
 
+  static const _version = 2;
+
   Database? _db;
 
   Future<Database> get _database async {
@@ -16,7 +18,7 @@ class AppDatabase {
     final dir = await getDatabasesPath();
     final db = await openDatabase(
       p.join(dir, 'hesabi.db'),
-      version: 1,
+      version: _version,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, _) async {
         await db.execute('''
@@ -32,11 +34,18 @@ class AppDatabase {
             customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
             type TEXT NOT NULL CHECK (type IN ('debt', 'payment')),
             amount REAL NOT NULL CHECK (amount > 0),
+            item TEXT NOT NULL DEFAULT '',
             note TEXT NOT NULL DEFAULT '',
             date INTEGER NOT NULL
           )''');
         await db.execute(
             'CREATE INDEX idx_entries_customer ON entries(customer_id)');
+      },
+      onUpgrade: (db, oldVersion, _) async {
+        if (oldVersion < 2) {
+          await db.execute(
+              "ALTER TABLE entries ADD COLUMN item TEXT NOT NULL DEFAULT ''");
+        }
       },
     );
     _db = db;
@@ -79,6 +88,19 @@ class AppDatabase {
               totalPaid: (r['total_paid'] as num).toDouble(),
             ))
         .toList();
+  }
+
+  /// Most recently used item names, for quick suggestions.
+  Future<List<String>> recentItems({int limit = 12}) async {
+    final db = await _database;
+    final rows = await db.rawQuery('''
+      SELECT item FROM entries
+      WHERE item <> ''
+      GROUP BY item
+      ORDER BY MAX(date) DESC
+      LIMIT ?
+    ''', [limit]);
+    return rows.map((r) => r['item'] as String).toList();
   }
 
   /// Inserts (no id) or updates (has id). Returns the customer id.

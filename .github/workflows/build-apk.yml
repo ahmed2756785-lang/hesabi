@@ -53,6 +53,8 @@ jobs:
           s = re.sub(r'android:label="[^"]*"', 'android:label="حسابي"', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
           PY
+      - name: Apply launcher icons and activity changes
+        run: python3 ci/patch_app.py
       - run: flutter pub get
       - name: Patch plugins for current Android tooling
         run: python3 ci/patch_plugins.py

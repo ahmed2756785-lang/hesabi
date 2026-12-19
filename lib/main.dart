@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'screens/home_screen.dart';
+import 'screens/auth_gate.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -10,6 +10,8 @@ void main() {
 
 class HesabiApp extends StatelessWidget {
   const HesabiApp({super.key});
+
+  static const _seed = Color(0xFF0F766E);
 
   @override
   Widget build(BuildContext context) {
@@ -25,9 +27,16 @@ class HesabiApp extends StatelessWidget {
       ],
       theme: ThemeData(
         useMaterial3: true,
-        colorSchemeSeed: const Color(0xFF0F766E),
+        colorSchemeSeed: _seed,
+        brightness: Brightness.light,
       ),
-      home: const HomeScreen(),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        colorSchemeSeed: _seed,
+        brightness: Brightness.dark,
+      ),
+      themeMode: ThemeMode.system,
+      home: const AuthGate(),
     );
   }
 }

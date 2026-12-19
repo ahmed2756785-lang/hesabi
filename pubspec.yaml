@@ -1,7 +1,7 @@
 name: hesabi
 description: "حسابي - تطبيق إدارة ديون العملاء اليومية"
 publish_to: "none"
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -19,6 +19,8 @@ dependencies:
   telephony: ^0.2.0
   permission_handler: ^11.3.1
   url_launcher: ^6.3.0
+  local_auth: ^2.3.0
+  crypto: ^3.0.3
 
 dev_dependencies:
   flutter_test:

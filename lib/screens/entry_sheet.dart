@@ -10,6 +10,7 @@ import '../widgets/voice_dialog.dart';
 Future<LedgerEntry?> showEntrySheet(
   BuildContext context, {
   required Customer customer,
+  required double currentBalance,
   LedgerEntry? existing,
   ParsedVoiceEntry? prefill,
   EntryType? initialType,
@@ -21,6 +22,7 @@ Future<LedgerEntry?> showEntrySheet(
     showDragHandle: true,
     builder: (_) => _EntrySheet(
       customer: customer,
+      currentBalance: currentBalance,
       existing: existing,
       prefill: prefill,
       initialType: initialType,
@@ -30,12 +32,14 @@ Future<LedgerEntry?> showEntrySheet(
 
 class _EntrySheet extends StatefulWidget {
   final Customer customer;
+  final double currentBalance;
   final LedgerEntry? existing;
   final ParsedVoiceEntry? prefill;
   final EntryType? initialType;
 
   const _EntrySheet({
     required this.customer,
+    required this.currentBalance,
     this.existing,
     this.prefill,
     this.initialType,
@@ -49,9 +53,13 @@ class _EntrySheetState extends State<_EntrySheet> {
   late EntryType _type;
   late DateTime _date;
   final _amount = TextEditingController();
+  final _item = TextEditingController();
   final _note = TextEditingController();
+  List<String> _recentItems = [];
   String? _error;
   bool _saving = false;
+
+  bool get _isEdit => widget.existing != null;
 
   @override
   void initState() {
@@ -63,23 +71,39 @@ class _EntrySheetState extends State<_EntrySheet> {
 
     if (e != null) {
       _amount.text = _plain(e.amount);
+      _item.text = e.item;
       _note.text = e.note;
     } else if (p != null) {
       final pa = p.amount;
       if (pa != null) _amount.text = _plain(pa);
-      _note.text = p.note;
+      // Words left over from a voice sentence go to the item for debts,
+      // and to the note for payments.
+      if (_type == EntryType.debt) {
+        _item.text = p.note;
+      } else {
+        _note.text = p.note;
+      }
     }
+
+    AppDatabase.instance.recentItems().then((list) {
+      if (mounted) setState(() => _recentItems = list);
+    });
   }
 
   @override
   void dispose() {
     _amount.dispose();
+    _item.dispose();
     _note.dispose();
     super.dispose();
   }
 
   String _plain(double v) =>
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+
+  double? _parsedAmount() => double.tryParse(
+        VoiceParser.normalize(_amount.text).replaceAll(',', '').trim(),
+      );
 
   Future<void> _voice() async {
     final text = await showVoiceDialog(context);
@@ -90,7 +114,13 @@ class _EntrySheetState extends State<_EntrySheet> {
       _type = parsed.type;
       final pa = parsed.amount;
       if (pa != null) _amount.text = _plain(pa);
-      if (parsed.note.isNotEmpty) _note.text = parsed.note;
+      if (parsed.note.isNotEmpty) {
+        if (_type == EntryType.debt) {
+          _item.text = parsed.note;
+        } else {
+          _note.text = parsed.note;
+        }
+      }
       _error = pa == null ? 'لم يتم العثور على مبلغ في الكلام' : null;
     });
   }
@@ -115,9 +145,7 @@ class _EntrySheetState extends State<_EntrySheet> {
   }
 
   Future<void> _save() async {
-    final amount = double.tryParse(
-      VoiceParser.normalize(_amount.text).replaceAll(',', '').trim(),
-    );
+    final amount = _parsedAmount();
     if (amount == null || amount <= 0) {
       setState(() => _error = 'أدخل مبلغاً صحيحاً أكبر من صفر');
       return;
@@ -129,6 +157,7 @@ class _EntrySheetState extends State<_EntrySheet> {
       customerId: widget.customer.id!,
       type: _type,
       amount: double.parse(amount.toStringAsFixed(2)),
+      item: _type == EntryType.debt ? _item.text.trim() : '',
       note: _note.text.trim(),
       date: _date,
     );
@@ -138,7 +167,14 @@ class _EntrySheetState extends State<_EntrySheet> {
 
   @override
   Widget build(BuildContext context) {
-    final isEdit = widget.existing != null;
+    final theme = Theme.of(context);
+    final amount = _parsedAmount();
+    final overpaying = !_isEdit &&
+        _type == EntryType.payment &&
+        amount != null &&
+        widget.currentBalance > 0.005 &&
+        amount > widget.currentBalance + 0.005;
+
     return Padding(
       padding: EdgeInsets.fromLTRB(
         20,
@@ -152,12 +188,14 @@ class _EntrySheetState extends State<_EntrySheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              isEdit ? 'تعديل العملية' : 'عملية جديدة - ${widget.customer.name}',
+              _isEdit
+                  ? 'تعديل العملية'
+                  : 'عملية جديدة - ${widget.customer.name}',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleLarge,
+              style: theme.textTheme.titleLarge,
             ),
             const SizedBox(height: 16),
-            if (!isEdit) ...[
+            if (!_isEdit) ...[
               OutlinedButton.icon(
                 onPressed: _voice,
                 icon: const Icon(Icons.mic),
@@ -184,9 +222,10 @@ class _EntrySheetState extends State<_EntrySheet> {
             const SizedBox(height: 16),
             TextField(
               controller: _amount,
-              autofocus: !isEdit,
+              autofocus: !_isEdit,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: 'المبلغ',
                 suffixText: kCurrencyLabel,
@@ -194,11 +233,43 @@ class _EntrySheetState extends State<_EntrySheet> {
                 errorText: _error,
               ),
             ),
+            if (overpaying) ...[
+              const SizedBox(height: 8),
+              Text(
+                'المبلغ أكبر من المتبقي (${formatMoney(widget.currentBalance)})، '
+                'وسيُسجَّل الفرق رصيداً دائناً للعميل.',
+                style: TextStyle(color: Colors.blue.shade700, fontSize: 12),
+              ),
+            ],
+            if (_type == EntryType.debt) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _item,
+                decoration: const InputDecoration(
+                  labelText: 'اسم الصنف (مثال: زيت، سكر، قماش)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (_recentItems.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: _recentItems
+                      .take(10)
+                      .map((i) => ActionChip(
+                            label: Text(i),
+                            onPressed: () => setState(() => _item.text = i),
+                          ))
+                      .toList(),
+                ),
+              ],
+            ],
             const SizedBox(height: 12),
             TextField(
               controller: _note,
               decoration: const InputDecoration(
-                labelText: 'البيان (مثال: قماش، مواد غذائية)',
+                labelText: 'ملاحظة (اختياري)',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -215,7 +286,7 @@ class _EntrySheetState extends State<_EntrySheet> {
               onPressed: _saving ? null : _save,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(isEdit ? 'حفظ التعديل' : 'حفظ'),
+                child: Text(_isEdit ? 'حفظ التعديل' : 'حفظ'),
               ),
             ),
           ],

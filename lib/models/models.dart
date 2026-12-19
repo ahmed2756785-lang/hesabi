@@ -40,6 +40,9 @@ class LedgerEntry {
   final int customerId;
   final EntryType type;
   final double amount;
+
+  /// Item name for debts (اسم الصنف), empty for payments.
+  final String item;
   final String note;
   final DateTime date;
 
@@ -48,6 +51,7 @@ class LedgerEntry {
     required this.customerId,
     required this.type,
     required this.amount,
+    this.item = '',
     this.note = '',
     required this.date,
   });
@@ -56,6 +60,7 @@ class LedgerEntry {
         'customer_id': customerId,
         'type': type.name,
         'amount': amount,
+        'item': item,
         'note': note,
         'date': date.millisecondsSinceEpoch,
       };
@@ -65,6 +70,7 @@ class LedgerEntry {
         customerId: map['customer_id'] as int,
         type: entryTypeFromDb(map['type'] as String),
         amount: (map['amount'] as num).toDouble(),
+        item: (map['item'] as String?) ?? '',
         note: (map['note'] as String?) ?? '',
         date: DateTime.fromMillisecondsSinceEpoch(map['date'] as int),
       );

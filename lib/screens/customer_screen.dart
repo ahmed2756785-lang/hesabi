@@ -70,6 +70,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final saved = await showEntrySheet(
       context,
       customer: s.customer,
+      currentBalance: s.balance,
       existing: existing,
       prefill: prefill,
       initialType: type,
@@ -101,7 +102,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
       totalDebt: s.totalDebt,
       remaining: s.balance,
     );
-    final sent = await SmsService.send(phone: s.customer.phone, message: message);
+    final sent =
+        await SmsService.send(phone: s.customer.phone, message: message);
     _snack(sent
         ? 'تم إرسال رسالة التأكيد للعميل'
         : 'تم فتح تطبيق الرسائل لإرسال التأكيد');
@@ -121,7 +123,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
       totalPaid: s.totalPaid,
       balance: s.balance,
     );
-    final sent = await SmsService.send(phone: s.customer.phone, message: message);
+    final sent =
+        await SmsService.send(phone: s.customer.phone, message: message);
     _snack(sent
         ? 'تم إرسال كشف الحساب'
         : 'تم فتح تطبيق الرسائل لإرسال كشف الحساب');
@@ -143,7 +146,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
   Future<void> _deleteEntry(LedgerEntry e) async {
     final ok = await _confirm(
       'حذف العملية',
-      'هل تريد حذف هذه العملية نهائياً؟',
+      'هل تريد حذف هذه العملية نهائياً؟ سيتغير رصيد العميل تبعاً لذلك.',
+      'حذف',
     );
     if (!ok || e.id == null) return;
     await _db.deleteEntry(e.id!);
@@ -158,16 +162,23 @@ class _CustomerScreenState extends State<CustomerScreen> {
   }
 
   Future<void> _deleteCustomer() async {
+    final s = _summary;
+    if (s == null) return;
+    final settled = s.balance.abs() <= 0.005;
     final ok = await _confirm(
-      'حذف العميل',
-      'سيتم حذف العميل وجميع عملياته نهائياً. هل أنت متأكد؟',
+      'حذف حساب العميل',
+      settled
+          ? 'سيتم حذف العميل وكل عملياته نهائياً.'
+          : 'الحساب غير مسدد، والمتبقي ${formatMoney(s.balance)}. '
+              'سيتم حذف الحساب وكل عملياته نهائياً رغم ذلك. هل أنت متأكد؟',
+      'حذف',
     );
     if (!ok) return;
     await _db.deleteCustomer(widget.customerId);
     if (mounted) Navigator.pop(context);
   }
 
-  Future<bool> _confirm(String title, String message) async {
+  Future<bool> _confirm(String title, String message, String action) async {
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -180,7 +191,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('حذف'),
+            child: Text(action),
           ),
         ],
       ),
@@ -212,9 +223,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
                 }
               },
               itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('تعديل البيانات')),
+                PopupMenuItem(value: 'edit', child: Text('تعديل الاسم والرقم')),
                 PopupMenuItem(value: 'sms', child: Text('إرسال كشف الحساب')),
-                PopupMenuItem(value: 'delete', child: Text('حذف العميل')),
+                PopupMenuItem(value: 'delete', child: Text('حذف الحساب')),
               ],
             ),
         ],
@@ -232,8 +243,11 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final theme = Theme.of(context);
     final owes = s.balance > 0.005;
     final credit = s.balance < -0.005;
-    final balanceColor =
-        owes ? Colors.red.shade700 : Colors.green.shade700;
+    final balanceColor = credit
+        ? Colors.blue.shade700
+        : owes
+            ? Colors.red.shade700
+            : Colors.green.shade700;
 
     return Column(
       children: [
@@ -245,7 +259,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
               child: Column(
                 children: [
                   Text(
-                    s.customer.phone.isEmpty ? 'بدون رقم هاتف' : s.customer.phone,
+                    s.customer.phone.isEmpty
+                        ? 'بدون رقم هاتف'
+                        : s.customer.phone,
                     style: theme.textTheme.bodySmall,
                   ),
                   const SizedBox(height: 12),
@@ -270,7 +286,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                     formatMoney(s.balance.abs()),
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: credit ? Colors.blue.shade700 : balanceColor,
+                      color: balanceColor,
                     ),
                   ),
                 ],
@@ -308,6 +324,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
   Widget _entryTile(LedgerEntry e) {
     final isDebt = e.type == EntryType.debt;
     final color = isDebt ? Colors.red.shade700 : Colors.green.shade700;
+    final title = isDebt && e.item.isNotEmpty ? e.item : e.type.label;
     final subtitle = [
       formatDateTime(e.date),
       if (e.note.isNotEmpty) e.note,
@@ -325,14 +342,31 @@ class _CustomerScreenState extends State<CustomerScreen> {
           ),
         ),
         title: Text(
-          '${e.type.label}  ${formatMoney(e.amount)}',
-          style: TextStyle(fontWeight: FontWeight.w600, color: color),
+          title,
+          style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         subtitle: Text(subtitle),
-        trailing: IconButton(
-          icon: const Icon(Icons.delete_outline),
-          tooltip: 'حذف',
-          onPressed: () => _deleteEntry(e),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  formatMoney(e.amount),
+                  style: TextStyle(fontWeight: FontWeight.bold, color: color),
+                ),
+                Text(e.type.label,
+                    style: TextStyle(fontSize: 11, color: color)),
+              ],
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'حذف',
+              onPressed: () => _deleteEntry(e),
+            ),
+          ],
         ),
       ),
     );
