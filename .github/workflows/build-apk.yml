@@ -54,26 +54,8 @@ jobs:
           open(p, 'w', encoding='utf-8').write(s)
           PY
       - run: flutter pub get
-      - name: Replace retired jcenter repo in plugins
-        run: |
-          find "$PUB_CACHE/hosted" -path "*/android/build.gradle" -exec sed -i 's/jcenter()/mavenCentral()/g' {} +
-          python3 - <<'PY'
-          import glob, os, re
-          root = os.path.join(os.environ['PUB_CACHE'], 'hosted')
-          for g in glob.glob(os.path.join(root, '*', '*', 'android', 'build.gradle')):
-              s = open(g, encoding='utf-8').read()
-              if re.search(r'^\s*namespace\s', s, re.M):
-                  continue
-              manifest = os.path.join(os.path.dirname(g), 'src', 'main', 'AndroidManifest.xml')
-              pkg = 'com.example.plugin'
-              if os.path.exists(manifest):
-                  m = re.search(r'package="([^"]+)"', open(manifest, encoding='utf-8').read())
-                  if m:
-                      pkg = m.group(1)
-              s = re.sub(r'(android\s*\{)', lambda m: m.group(1) + '\n    namespace "%s"' % pkg, s, count=1)
-              open(g, 'w', encoding='utf-8').write(s)
-              print('namespace added to', g, pkg)
-          PY
+      - name: Patch plugins for current Android tooling
+        run: python3 ci/patch_plugins.py
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
