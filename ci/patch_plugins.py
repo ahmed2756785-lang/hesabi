@@ -34,6 +34,12 @@ for gradle in glob.glob(os.path.join(root, "*", "*", "android", "build.gradle"))
         )
         s = re.sub(r"(android\s*\{)", lambda m: m.group(1) + compile_opts, s, count=1)
 
+    # Newer AndroidX libraries require compileSdk 34+.
+    if re.search(r"compileSdk", s):
+        s = re.sub(r"compileSdk[^\n]*", "compileSdk 36", s)
+    else:
+        s = re.sub(r"(android\s*\{)", lambda m: m.group(1) + "\n    compileSdk 36", s, count=1)
+
     def _target(m):
         # Keep the same style the plugin already uses: quoted string or JvmTarget enum.
         if m.group(1).lstrip().startswith(("'", '"')):
