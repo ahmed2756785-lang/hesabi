@@ -34,7 +34,13 @@ for gradle in glob.glob(os.path.join(root, "*", "*", "android", "build.gradle"))
         )
         s = re.sub(r"(android\s*\{)", lambda m: m.group(1) + compile_opts, s, count=1)
 
-    s = re.sub(r"jvmTarget\s*=[^\n}]*", 'jvmTarget = "17"', s)
+    def _target(m):
+        # Keep the same style the plugin already uses: quoted string or JvmTarget enum.
+        if m.group(1).lstrip().startswith(("'", '"')):
+            return 'jvmTarget = "17"'
+        return "jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17"
+
+    s = re.sub(r"jvmTarget\s*=\s*([^\n}]*)", _target, s)
 
     if s != original:
         with open(gradle, "w", encoding="utf-8") as f:
