@@ -1,0 +1,87 @@
+enum EntryType { debt, payment }
+
+EntryType entryTypeFromDb(String value) =>
+    value == 'payment' ? EntryType.payment : EntryType.debt;
+
+extension EntryTypeLabel on EntryType {
+  String get label => this == EntryType.debt ? 'دين' : 'سداد';
+}
+
+class Customer {
+  final int? id;
+  final String name;
+  final String phone;
+  final DateTime createdAt;
+
+  const Customer({
+    this.id,
+    required this.name,
+    this.phone = '',
+    required this.createdAt,
+  });
+
+  Map<String, Object?> toMap() => {
+        'name': name,
+        'phone': phone,
+        'created_at': createdAt.millisecondsSinceEpoch,
+      };
+
+  factory Customer.fromMap(Map<String, Object?> map) => Customer(
+        id: map['id'] as int?,
+        name: map['name'] as String,
+        phone: (map['phone'] as String?) ?? '',
+        createdAt:
+            DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int),
+      );
+}
+
+class LedgerEntry {
+  final int? id;
+  final int customerId;
+  final EntryType type;
+  final double amount;
+  final String note;
+  final DateTime date;
+
+  const LedgerEntry({
+    this.id,
+    required this.customerId,
+    required this.type,
+    required this.amount,
+    this.note = '',
+    required this.date,
+  });
+
+  Map<String, Object?> toMap() => {
+        'customer_id': customerId,
+        'type': type.name,
+        'amount': amount,
+        'note': note,
+        'date': date.millisecondsSinceEpoch,
+      };
+
+  factory LedgerEntry.fromMap(Map<String, Object?> map) => LedgerEntry(
+        id: map['id'] as int?,
+        customerId: map['customer_id'] as int,
+        type: entryTypeFromDb(map['type'] as String),
+        amount: (map['amount'] as num).toDouble(),
+        note: (map['note'] as String?) ?? '',
+        date: DateTime.fromMillisecondsSinceEpoch(map['date'] as int),
+      );
+}
+
+class CustomerSummary {
+  final Customer customer;
+  final double totalDebt;
+  final double totalPaid;
+
+  const CustomerSummary({
+    required this.customer,
+    required this.totalDebt,
+    required this.totalPaid,
+  });
+
+  /// Positive: the customer owes money. Negative: credit in the customer's favour.
+  double get balance =>
+      double.parse((totalDebt - totalPaid).toStringAsFixed(2));
+}
