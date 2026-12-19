@@ -91,3 +91,34 @@ class CustomerSummary {
   double get balance =>
       double.parse((totalDebt - totalPaid).toStringAsFixed(2));
 }
+
+class SmsLogEntry {
+  final int id;
+  final int customerId;
+  final String phone;
+  final String message;
+  final String status;
+  final String error;
+  final DateTime createdAt;
+
+  const SmsLogEntry({
+    required this.id,
+    required this.customerId,
+    required this.phone,
+    required this.message,
+    required this.status,
+    required this.error,
+    required this.createdAt,
+  });
+
+  factory SmsLogEntry.fromMap(Map<String, Object?> map) => SmsLogEntry(
+        id: map['id'] as int,
+        customerId: map['customer_id'] as int,
+        phone: map['phone'] as String,
+        message: map['message'] as String,
+        status: map['status'] as String,
+        error: (map['error'] as String?) ?? '',
+        createdAt:
+            DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int),
+      );
+}

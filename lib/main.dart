@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'screens/auth_gate.dart';
+import 'services/sms_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  SmsService.init();
   runApp(const HesabiApp());
 }
 

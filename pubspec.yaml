@@ -16,7 +16,6 @@ dependencies:
   sqflite: ^2.3.3
   shared_preferences: ^2.2.3
   speech_to_text: ^7.3.0
-  telephony: ^0.2.0
   permission_handler: ^11.3.1
   url_launcher: ^6.3.0
   local_auth: ^2.3.0

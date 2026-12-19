@@ -7,7 +7,7 @@ class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
 
-  static const _version = 2;
+  static const _version = 3;
 
   Database? _db;
 
@@ -40,16 +40,33 @@ class AppDatabase {
           )''');
         await db.execute(
             'CREATE INDEX idx_entries_customer ON entries(customer_id)');
+        await _createSmsLog(db);
       },
       onUpgrade: (db, oldVersion, _) async {
         if (oldVersion < 2) {
           await db.execute(
               "ALTER TABLE entries ADD COLUMN item TEXT NOT NULL DEFAULT ''");
         }
+        if (oldVersion < 3) {
+          await _createSmsLog(db);
+        }
       },
     );
     _db = db;
     return db;
+  }
+
+  static Future<void> _createSmsLog(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sms_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+        phone TEXT NOT NULL,
+        message TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+      )''');
   }
 
   /// Customers with their computed totals. Filter by [query] (name or phone)
@@ -138,5 +155,45 @@ class AppDatabase {
   Future<void> deleteEntry(int id) async {
     final db = await _database;
     await db.delete('entries', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---- SMS log ----
+
+  Future<int> addSmsLog({
+    required int customerId,
+    required String phone,
+    required String message,
+    required String status,
+    String error = '',
+  }) async {
+    final db = await _database;
+    return db.insert('sms_log', {
+      'customer_id': customerId,
+      'phone': phone,
+      'message': message,
+      'status': status,
+      'error': error,
+      'created_at': DateTime.now().millisecondsSinceEpoch,
+    });
+  }
+
+  /// A delivered message is never downgraded by a late "sent" report.
+  Future<void> updateSmsStatus(int id, String status, {String error = ''}) async {
+    final db = await _database;
+    await db.rawUpdate(
+      "UPDATE sms_log SET status = ?, error = ? WHERE id = ? AND status <> 'delivered'",
+      [status, error, id],
+    );
+  }
+
+  Future<List<SmsLogEntry>> smsLog({int? customerId}) async {
+    final db = await _database;
+    final rows = await db.query(
+      'sms_log',
+      where: customerId == null ? null : 'customer_id = ?',
+      whereArgs: customerId == null ? null : [customerId],
+      orderBy: 'created_at DESC, id DESC',
+    );
+    return rows.map(SmsLogEntry.fromMap).toList();
   }
 }

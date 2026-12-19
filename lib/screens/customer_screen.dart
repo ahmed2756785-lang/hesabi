@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../models/models.dart';
 import '../services/app_settings.dart';
@@ -7,8 +8,10 @@ import '../services/sms_service.dart';
 import '../services/voice_parser.dart';
 import '../utils/format.dart';
 import '../widgets/customer_form.dart';
+import '../widgets/sms_preview_dialog.dart';
 import '../widgets/voice_dialog.dart';
 import 'entry_sheet.dart';
+import 'sms_log_screen.dart';
 
 class CustomerScreen extends StatefulWidget {
   final int customerId;
@@ -87,13 +90,10 @@ class _CustomerScreenState extends State<CustomerScreen> {
     }
   }
 
+  /// Automatic confirmation after a new payment (no preview, per the setting).
   Future<void> _sendPaymentSms(double paid) async {
     final s = _summary;
     if (s == null) return;
-    if (s.customer.phone.isEmpty) {
-      _snack('لا يوجد رقم هاتف لهذا العميل، أضفه من تعديل البيانات');
-      return;
-    }
 
     final message = SmsService.paymentMessage(
       shopName: await AppSettings.shopName(),
@@ -102,20 +102,19 @@ class _CustomerScreenState extends State<CustomerScreen> {
       totalDebt: s.totalDebt,
       remaining: s.balance,
     );
-    final sent =
-        await SmsService.send(phone: s.customer.phone, message: message);
-    _snack(sent
-        ? 'تم إرسال رسالة التأكيد للعميل'
-        : 'تم فتح تطبيق الرسائل لإرسال التأكيد');
+    final outcome = await SmsService.sendAndLog(
+      customerId: s.customer.id!,
+      phone: s.customer.phone,
+      message: message,
+    );
+    _reportOutcome(outcome, 'رسالة التأكيد');
   }
 
+  /// Account statement, sent on demand after a preview.
   Future<void> _sendStatement() async {
     final s = _summary;
     if (s == null) return;
-    if (s.customer.phone.isEmpty) {
-      _snack('لا يوجد رقم هاتف لهذا العميل');
-      return;
-    }
+
     final message = SmsService.balanceMessage(
       shopName: await AppSettings.shopName(),
       customerName: s.customer.name,
@@ -123,11 +122,44 @@ class _CustomerScreenState extends State<CustomerScreen> {
       totalPaid: s.totalPaid,
       balance: s.balance,
     );
-    final sent =
-        await SmsService.send(phone: s.customer.phone, message: message);
-    _snack(sent
-        ? 'تم إرسال كشف الحساب'
-        : 'تم فتح تطبيق الرسائل لإرسال كشف الحساب');
+    if (!mounted) return;
+
+    final ok = await confirmSmsPreview(
+      context,
+      phone: s.customer.phone,
+      message: message,
+    );
+    if (!ok || !mounted) return;
+
+    final outcome = await SmsService.sendAndLog(
+      customerId: s.customer.id!,
+      phone: s.customer.phone,
+      message: message,
+    );
+    _reportOutcome(outcome, 'كشف الحساب');
+    await _load();
+  }
+
+  void _reportOutcome(SmsOutcome o, String what) {
+    if (!mounted) return;
+    final String text;
+    switch (o.status) {
+      case SmsStatus.sent:
+      case SmsStatus.delivered:
+        text = 'تم إرسال $what إلى الشبكة. يمكنك متابعة حالتها من سجل الرسائل';
+      case SmsStatus.manual:
+        text = 'تم فتح تطبيق الرسائل لإرسال $what';
+      default:
+        text = 'فشل إرسال $what: ${o.error}';
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        action: o.permissionDenied
+            ? SnackBarAction(label: 'الإعدادات', onPressed: openAppSettings)
+            : null,
+      ),
+    );
   }
 
   Future<void> _voiceAdd() async {
@@ -168,7 +200,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final ok = await _confirm(
       'حذف حساب العميل',
       settled
-          ? 'سيتم حذف العميل وكل عملياته نهائياً.'
+          ? 'سيتم حذف العميل وكل عملياته ورسائله نهائياً.'
           : 'الحساب غير مسدد، والمتبقي ${formatMoney(s.balance)}. '
               'سيتم حذف الحساب وكل عملياته نهائياً رغم ذلك. هل أنت متأكد؟',
       'حذف',
@@ -211,6 +243,20 @@ class _CustomerScreenState extends State<CustomerScreen> {
       appBar: AppBar(
         title: Text(s?.customer.name ?? 'العميل'),
         actions: [
+          if (s != null)
+            IconButton(
+              icon: const Icon(Icons.history),
+              tooltip: 'سجل الرسائل',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SmsLogScreen(
+                    customerId: widget.customerId,
+                    customerName: s.customer.name,
+                  ),
+                ),
+              ),
+            ),
           if (s != null)
             PopupMenuButton<String>(
               onSelected: (v) {
