@@ -34,14 +34,7 @@ for gradle in glob.glob(os.path.join(root, "*", "*", "android", "build.gradle"))
         )
         s = re.sub(r"(android\s*\{)", lambda m: m.group(1) + compile_opts, s, count=1)
 
-    s = re.sub(r"jvmTarget\s*=[^\n}]*", 'jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17', s)
-
-    if "jvmTarget" not in s:
-        s += (
-            "\n\ntasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {\n"
-            "    kotlinOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 }\n"
-            "}\n"
-        )
+    s = re.sub(r"jvmTarget\s*=[^\n}]*", 'jvmTarget = "17"', s)
 
     if s != original:
         with open(gradle, "w", encoding="utf-8") as f:
