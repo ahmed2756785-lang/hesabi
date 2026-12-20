@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../services/app_lock.dart';
+import '../services/app_settings.dart';
 import 'home_screen.dart';
 import 'lock_screen.dart';
+import 'terms_screen.dart';
 
-/// Shows the lock screen on launch and whenever the app returns from the
-/// background, if a PIN is set. Otherwise shows the home screen directly.
+/// Start-up gate, in order:
+/// 1. Lock screen, if a PIN is set (again after each return from background).
+/// 2. Terms of use, until the owner accepts them.
+/// 3. The home screen.
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
@@ -16,12 +20,13 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   bool _ready = false;
   bool _locked = false;
+  bool _termsAccepted = true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _checkInitialLock();
+    _checkInitialState();
   }
 
   @override
@@ -30,11 +35,13 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> _checkInitialLock() async {
+  Future<void> _checkInitialState() async {
     final enabled = await AppLock.isEnabled();
+    final accepted = await AppSettings.termsAccepted();
     if (!mounted) return;
     setState(() {
       _locked = enabled;
+      _termsAccepted = accepted;
       _ready = true;
     });
   }
@@ -55,6 +62,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
     if (_locked) {
       return LockScreen(onUnlocked: () => setState(() => _locked = false));
+    }
+    if (!_termsAccepted) {
+      return TermsScreen(
+        onAccepted: () => setState(() => _termsAccepted = true),
+      );
     }
     return const HomeScreen();
   }

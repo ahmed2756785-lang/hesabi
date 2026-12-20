@@ -17,6 +17,20 @@ class AppSettings {
     return prefs.getString(_smsModeKey) ?? 'direct';
   }
 
+  /// Version of the terms of use the owner accepted. Bump it when they change.
+  static const termsVersion = 1;
+  static const _termsKey = 'terms_accepted_version';
+
+  static Future<bool> termsAccepted() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getInt(_termsKey) ?? 0) >= termsVersion;
+  }
+
+  static Future<void> acceptTerms() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_termsKey, termsVersion);
+  }
+
   static Future<String> shopName() async {
     final prefs = await SharedPreferences.getInstance();
     final name = (prefs.getString(_shopKey) ?? '').trim();

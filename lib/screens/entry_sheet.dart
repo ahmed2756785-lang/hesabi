@@ -5,6 +5,7 @@ import '../services/database.dart';
 import '../services/voice_parser.dart';
 import '../utils/format.dart';
 import '../widgets/voice_dialog.dart';
+import '../widgets/voice_lines_dialog.dart';
 
 /// Add/edit a debt or payment. Returns the saved entry, or null if cancelled.
 Future<LedgerEntry?> showEntrySheet(
@@ -110,6 +111,10 @@ class _EntrySheetState extends State<_EntrySheet> {
     if (text == null || !mounted) return;
 
     final parsed = VoiceParser.parse(text, customers: [widget.customer]);
+    if (parsed.lines.length > 1) {
+      await _saveVoiceLines(parsed);
+      return;
+    }
     setState(() {
       _type = parsed.type;
       final pa = parsed.amount;
@@ -123,6 +128,42 @@ class _EntrySheetState extends State<_EntrySheet> {
       }
       _error = pa == null ? 'لم يتم العثور على مبلغ في الكلام' : null;
     });
+  }
+
+  /// Several amounts in one sentence: review them, then save each one as its
+  /// own entry. Closes the sheet with the total, so the caller can send the
+  /// payment confirmation for the whole amount.
+  Future<void> _saveVoiceLines(ParsedVoiceEntry parsed) async {
+    final isDebt = parsed.type == EntryType.debt;
+    final rows = await confirmVoiceLines(
+      context,
+      title: isDebt ? 'عمليات دين متعددة' : 'دفعات متعددة',
+      lines: parsed.lines,
+      isDebt: isDebt,
+    );
+    if (rows == null || rows.isEmpty || !mounted) return;
+
+    var total = 0.0;
+    for (final r in rows) {
+      total += r.amount;
+      await AppDatabase.instance.saveEntry(LedgerEntry(
+        customerId: widget.customer.id!,
+        type: parsed.type,
+        amount: double.parse(r.amount.toStringAsFixed(2)),
+        item: isDebt ? r.item : '',
+        date: _date,
+      ));
+    }
+    if (!mounted) return;
+    Navigator.pop(
+      context,
+      LedgerEntry(
+        customerId: widget.customer.id!,
+        type: parsed.type,
+        amount: double.parse(total.toStringAsFixed(2)),
+        date: _date,
+      ),
+    );
   }
 
   Future<void> _pickDate() async {

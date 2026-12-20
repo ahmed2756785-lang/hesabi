@@ -26,6 +26,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<CustomerSummary> _items = [];
   bool _loading = true;
   bool _noShopName = false;
+  String _shopName = '';
   _Filter _filter = _Filter.all;
 
   static const _avatarColors = [
@@ -56,6 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _items = items;
       _noShopName = shop.isEmpty;
+      _shopName = shop;
       _loading = false;
     });
   }
@@ -168,12 +170,29 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
+        title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AppLogo(size: 28),
-            SizedBox(width: 8),
-            Text('حسابي'),
+            const AppLogo(size: 36),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _shopName.isEmpty ? 'حسابي' : _shopName,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (_shopName.isNotEmpty)
+                    const Text('حسابي', style: TextStyle(fontSize: 12)),
+                ],
+              ),
+            ),
           ],
         ),
         actions: [

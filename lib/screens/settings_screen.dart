@@ -3,10 +3,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../services/app_lock.dart';
 import '../services/app_settings.dart';
+import '../services/backup_service.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/pin_dialogs.dart';
+import 'terms_screen.dart';
 
-const _appVersion = '1.3.0';
+const _appVersion = '1.4.0';
 const _developerName = 'أحمد علي الأحرق';
 const _developerPhone = '730591304';
 
@@ -110,6 +112,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await AppLock.setBiometricEnabled(on);
     if (!mounted) return;
     setState(() => _biometric = on);
+  }
+
+  Future<void> _backup() async {
+    try {
+      await BackupService.share();
+    } catch (e) {
+      _snack('تعذر إنشاء النسخة الاحتياطية: $e');
+    }
+  }
+
+  Future<void> _restore() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('استعادة نسخة احتياطية'),
+        content: const Text(
+          'سيتم حذف كل البيانات الحالية في التطبيق واستبدالها بمحتوى الملف المختار. '
+          'لا يمكن التراجع عن ذلك. هل تريد المتابعة؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('استعادة'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    try {
+      final count = await BackupService.pickAndRestore();
+      if (count == null) return;
+      _snack('تمت استعادة $count عميل');
+    } catch (e) {
+      final text = e is FormatException ? e.message : '$e';
+      _snack('تعذرت الاستعادة: $text');
+    }
   }
 
   Future<void> _call() async {
@@ -234,6 +277,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                 ],
+                const SizedBox(height: 24),
+                _sectionTitle('النسخ الاحتياطي'),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.backup_outlined),
+                  title: const Text('إنشاء نسخة احتياطية ومشاركتها'),
+                  subtitle: const Text(
+                    'ملف واحد يحتوي كل العملاء، وكل حساب في قسم منفصل مع عملياته.',
+                  ),
+                  onTap: _backup,
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.restore_outlined),
+                  title: const Text('استعادة من نسخة احتياطية'),
+                  subtitle: const Text(
+                    'تستبدل كل البيانات الحالية بمحتوى الملف المختار.',
+                  ),
+                  onTap: _restore,
+                ),
+                const SizedBox(height: 24),
+                _sectionTitle('شروط الاستخدام'),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.gavel_outlined),
+                  title: const Text('اقرأ شروط الاستخدام'),
+                  trailing: const Icon(Icons.chevron_left),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const TermsScreen()),
+                  ),
+                ),
                 const SizedBox(height: 24),
                 _sectionTitle('حقوق التطوير'),
                 Card(

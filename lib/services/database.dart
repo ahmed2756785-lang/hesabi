@@ -157,6 +157,66 @@ class AppDatabase {
     await db.delete('entries', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ---- Backup ----
+
+  /// Every customer with all of their entries, one section per customer.
+  Future<List<Map<String, Object?>>> backupCustomers() async {
+    final db = await _database;
+    final customers = await db.query('customers', orderBy: 'id');
+    final entries = await db.query('entries', orderBy: 'date, id');
+
+    final byCustomer = <int, List<Map<String, Object?>>>{};
+    for (final e in entries) {
+      final id = e['customer_id'] as int;
+      byCustomer.putIfAbsent(id, () => <Map<String, Object?>>[]).add({
+        'type': e['type'],
+        'amount': e['amount'],
+        'item': e['item'],
+        'note': e['note'],
+        'date': e['date'],
+      });
+    }
+
+    return [
+      for (final c in customers)
+        {
+          'name': c['name'],
+          'phone': c['phone'],
+          'created_at': c['created_at'],
+          'entries': byCustomer[c['id'] as int] ?? <Map<String, Object?>>[],
+        },
+    ];
+  }
+
+  /// Replaces every customer and entry with the backup's content.
+  /// Runs in one transaction, so a bad file changes nothing.
+  Future<void> restoreCustomers(List<Map<String, Object?>> customers) async {
+    final db = await _database;
+    await db.transaction((txn) async {
+      await txn.delete('entries');
+      await txn.delete('customers');
+      for (final c in customers) {
+        final customerId = await txn.insert('customers', {
+          'name': c['name'] as String,
+          'phone': (c['phone'] as String?) ?? '',
+          'created_at': c['created_at'] as int,
+        });
+        final entries = (c['entries'] as List?) ?? const [];
+        for (final raw in entries) {
+          final e = raw as Map;
+          await txn.insert('entries', {
+            'customer_id': customerId,
+            'type': e['type'] as String,
+            'amount': (e['amount'] as num).toDouble(),
+            'item': (e['item'] as String?) ?? '',
+            'note': (e['note'] as String?) ?? '',
+            'date': e['date'] as int,
+          });
+        }
+      }
+    });
+  }
+
   // ---- SMS log ----
 
   Future<int> addSmsLog({
