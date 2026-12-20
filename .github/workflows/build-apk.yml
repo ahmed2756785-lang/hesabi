@@ -23,6 +23,8 @@ jobs:
 
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -66,3 +68,12 @@ jobs:
         with:
           name: hesabi-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+      - name: Publish the APK as a release (direct download, no zip)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk hesabi.apk
+          gh release create "build-${{ github.run_number }}" hesabi.apk \
+            -R "$GITHUB_REPOSITORY" \
+            --title "حسابي - بناء ${{ github.run_number }}" \
+            --notes "تحميل مباشر لملف التطبيق. اضغط على hesabi.apk ثم ثبّته على الهاتف."
