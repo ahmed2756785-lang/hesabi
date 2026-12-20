@@ -33,11 +33,11 @@ class _LogoPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF2DD4BF), Color(0xFF0B5F58)],
+          colors: [Color(0xFF818CF8), Color(0xFF3730A3)],
         ).createShader(tile),
     );
 
-    // Ledger page.
+    // Ledger page with a lighter header band.
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         const Rect.fromLTWH(22, 18, 48, 60),
@@ -45,12 +45,20 @@ class _LogoPainter extends CustomPainter {
       ),
       Paint()..color = Colors.white,
     );
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        const Rect.fromLTWH(22, 18, 48, 8),
+        topLeft: const Radius.circular(8),
+        topRight: const Radius.circular(8),
+      ),
+      Paint()..color = const Color(0xFFE0E7FF),
+    );
 
     // Ledger lines.
-    final line = Paint()..color = const Color(0xFF0F766E);
-    _bar(canvas, 31, 32, 28, line);
-    _bar(canvas, 31, 42, 22, line);
-    _bar(canvas, 31, 52, 26, line);
+    final line = Paint()..color = const Color(0xFF4338CA);
+    _bar(canvas, 31, 34, 28, line);
+    _bar(canvas, 31, 44, 22, line);
+    _bar(canvas, 31, 54, 26, line);
 
     // Paid coin with a white ring and a check mark.
     const coinCenter = Offset(70, 68);

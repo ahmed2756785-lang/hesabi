@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/app_lock.dart';
 import '../widgets/app_logo.dart';
@@ -19,6 +22,8 @@ class _LockScreenState extends State<LockScreen> {
   String? _error;
   bool _biometric = false;
   bool _busy = false;
+  Duration _lockLeft = Duration.zero;
+  Timer? _timer;
 
   @override
   void initState() {
@@ -26,11 +31,33 @@ class _LockScreenState extends State<LockScreen> {
     _init();
   }
 
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _init() async {
     final enabled = await AppLock.biometricEnabled();
     if (!mounted) return;
     setState(() => _biometric = enabled);
-    if (enabled) await _tryBiometric();
+    await _refreshLock();
+    if (enabled && _lockLeft == Duration.zero) await _tryBiometric();
+  }
+
+  /// Reads the lockout from storage and keeps a countdown running while it lasts.
+  Future<void> _refreshLock() async {
+    final left = await AppLock.lockoutRemaining();
+    if (!mounted) return;
+    setState(() => _lockLeft = left);
+    if (left > Duration.zero) {
+      _timer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        _refreshLock();
+      });
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
   }
 
   Future<void> _tryBiometric() async {
@@ -42,7 +69,9 @@ class _LockScreenState extends State<LockScreen> {
   }
 
   Future<void> _addDigit(String digit) async {
-    if (_busy || _pin.length >= _pinLength) return;
+    if (_busy || _lockLeft > Duration.zero || _pin.length >= _pinLength) {
+      return;
+    }
     setState(() {
       _pin += digit;
       _error = null;
@@ -55,22 +84,33 @@ class _LockScreenState extends State<LockScreen> {
     if (!mounted) return;
     if (ok) {
       widget.onUnlocked();
-    } else {
-      setState(() {
-        _pin = '';
-        _error = 'الرمز غير صحيح';
-      });
+      return;
     }
+    setState(() {
+      _pin = '';
+      _error = 'الرمز غير صحيح';
+    });
+    HapticFeedback.heavyImpact();
+    await _refreshLock();
   }
 
   void _backspace() {
-    if (_pin.isEmpty) return;
+    if (_pin.isEmpty || _lockLeft > Duration.zero) return;
     setState(() => _pin = _pin.substring(0, _pin.length - 1));
+  }
+
+  String get _message {
+    if (_lockLeft > Duration.zero) {
+      final s = _lockLeft.inSeconds + 1;
+      return 'محاولات كثيرة. انتظر $s ثانية';
+    }
+    return _error ?? '';
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final locked = _lockLeft > Duration.zero;
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -112,12 +152,15 @@ class _LockScreenState extends State<LockScreen> {
               SizedBox(
                 height: 20,
                 child: Text(
-                  _error ?? '',
+                  _message,
                   style: TextStyle(color: theme.colorScheme.error),
                 ),
               ),
               const Spacer(),
-              _keypad(theme),
+              Opacity(
+                opacity: locked ? 0.4 : 1,
+                child: _keypad(theme),
+              ),
               const SizedBox(height: 16),
             ],
           ),

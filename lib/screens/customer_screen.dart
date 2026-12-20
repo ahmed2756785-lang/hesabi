@@ -5,11 +5,13 @@ import '../models/models.dart';
 import '../services/app_settings.dart';
 import '../services/database.dart';
 import '../services/sms_service.dart';
+import '../services/statement_pdf.dart';
 import '../services/voice_parser.dart';
 import '../utils/format.dart';
 import '../widgets/customer_form.dart';
 import '../widgets/sms_preview_dialog.dart';
 import '../widgets/voice_dialog.dart';
+import '../widgets/voice_lines_dialog.dart';
 import 'entry_sheet.dart';
 import 'sms_log_screen.dart';
 
@@ -58,8 +60,44 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final prefill = _pendingPrefill;
     if (prefill != null && _summary != null) {
       _pendingPrefill = null;
-      await _openSheet(prefill: prefill);
+      await _routeVoice(prefill);
     }
+  }
+
+  /// One amount goes to the entry form; several amounts in one sentence
+  /// go to a review list and are saved as separate entries.
+  Future<void> _routeVoice(ParsedVoiceEntry p) =>
+      p.lines.length > 1 ? _saveVoiceLines(p) : _openSheet(prefill: p);
+
+  Future<void> _saveVoiceLines(ParsedVoiceEntry p) async {
+    final s = _summary;
+    if (s == null) return;
+    final isDebt = p.type == EntryType.debt;
+    final rows = await confirmVoiceLines(
+      context,
+      title: isDebt ? 'عمليات دين متعددة' : 'دفعات متعددة',
+      lines: p.lines,
+      isDebt: isDebt,
+    );
+    if (rows == null || rows.isEmpty || !mounted) return;
+
+    final now = DateTime.now();
+    for (final r in rows) {
+      await _db.saveEntry(LedgerEntry(
+        customerId: s.customer.id!,
+        type: p.type,
+        amount: double.parse(r.amount.toStringAsFixed(2)),
+        item: isDebt ? r.item : '',
+        date: now,
+      ));
+    }
+
+    await _load();
+    if (!isDebt && await AppSettings.autoSms()) {
+      final total = rows.fold<double>(0, (sum, r) => sum + r.amount);
+      await _sendPaymentSms(total);
+    }
+    _snack('تم تسجيل ${rows.length} عمليات');
   }
 
   Future<void> _openSheet({
@@ -140,6 +178,21 @@ class _CustomerScreenState extends State<CustomerScreen> {
     await _load();
   }
 
+  /// Full statement as PDF, handed to the share sheet (WhatsApp and others).
+  Future<void> _sharePdf() async {
+    final s = _summary;
+    if (s == null) return;
+    try {
+      await StatementPdf.share(
+        shopName: await AppSettings.shopName(),
+        summary: s,
+        entries: _entries,
+      );
+    } catch (e) {
+      _snack('تعذر إنشاء ملف PDF: $e');
+    }
+  }
+
   void _reportOutcome(SmsOutcome o, String what) {
     if (!mounted) return;
     final String text;
@@ -172,7 +225,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
     if (parsed.matchedCustomer == null && parsed.customerName.isNotEmpty) {
       _snack('الاسم المنطوق "${parsed.customerName}" لا يطابق هذا العميل');
     }
-    await _openSheet(prefill: parsed);
+    await _routeVoice(parsed);
   }
 
   Future<void> _deleteEntry(LedgerEntry e) async {
@@ -262,6 +315,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
               onSelected: (v) {
                 if (v == 'edit') {
                   _editCustomer();
+                } else if (v == 'pdf') {
+                  _sharePdf();
                 } else if (v == 'sms') {
                   _sendStatement();
                 } else {
@@ -270,7 +325,11 @@ class _CustomerScreenState extends State<CustomerScreen> {
               },
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'edit', child: Text('تعديل الاسم والرقم')),
-                PopupMenuItem(value: 'sms', child: Text('إرسال كشف الحساب')),
+                PopupMenuItem(
+                  value: 'pdf',
+                  child: Text('مشاركة كشف الحساب PDF'),
+                ),
+                PopupMenuItem(value: 'sms', child: Text('إرسال كشف الحساب SMS')),
                 PopupMenuItem(value: 'delete', child: Text('حذف الحساب')),
               ],
             ),

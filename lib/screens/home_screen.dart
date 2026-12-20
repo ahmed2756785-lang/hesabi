@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
+import '../services/app_settings.dart';
 import '../services/database.dart';
 import '../services/voice_parser.dart';
 import '../utils/format.dart';
@@ -24,7 +25,17 @@ class _HomeScreenState extends State<HomeScreen> {
   final _search = TextEditingController();
   List<CustomerSummary> _items = [];
   bool _loading = true;
+  bool _noShopName = false;
   _Filter _filter = _Filter.all;
+
+  static const _avatarColors = [
+    Color(0xFF4F46E5),
+    Color(0xFF0D9488),
+    Color(0xFFB45309),
+    Color(0xFFBE185D),
+    Color(0xFF0369A1),
+    Color(0xFF7C3AED),
+  ];
 
   @override
   void initState() {
@@ -40,11 +51,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load() async {
     final items = await _db.customerSummaries(query: _search.text.trim());
+    final shop = await AppSettings.shopName();
     if (!mounted) return;
     setState(() {
       _items = items;
+      _noShopName = shop.isEmpty;
       _loading = false;
     });
+  }
+
+  /// Same name always gets the same colour.
+  Color _avatarColor(String name) {
+    final sum = name.codeUnits.fold<int>(0, (a, b) => a + b);
+    return _avatarColors[sum % _avatarColors.length];
   }
 
   List<CustomerSummary> get _visible => _items.where((s) {
@@ -159,6 +178,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           IconButton(
+            icon: const Icon(Icons.person_add_alt_1),
+            tooltip: 'عميل جديد',
+            onPressed: _addCustomer,
+          ),
+          IconButton(
             icon: const Icon(Icons.settings_outlined),
             tooltip: 'الإعدادات',
             onPressed: () async {
@@ -173,6 +197,11 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: Column(
         children: [
+          if (_noShopName)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: _shopNameNotice(),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: _summaryCard(totalReceivable, debtors),
@@ -212,13 +241,28 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: visible.isEmpty
                         ? ListView(
                             children: [
-                              const SizedBox(height: 120),
+                              const SizedBox(height: 40),
+                              if (_items.isEmpty) ...[
+                                Center(
+                                  child: Image.asset(
+                                    'assets/images/hero.png',
+                                    height: 200,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                              ],
                               Center(
-                                child: Text(
-                                  _items.isEmpty
-                                      ? 'لا يوجد عملاء. أضف عميلاً جديداً للبدء'
-                                      : 'لا يوجد عملاء في هذا التصنيف',
-                                  textAlign: TextAlign.center,
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 32),
+                                  child: Text(
+                                    _items.isEmpty
+                                        ? 'لا يوجد عملاء بعد.\nأضف عميلاً جديداً لتبدأ تسجيل الديون'
+                                        : 'لا يوجد عملاء في هذا التصنيف',
+                                    textAlign: TextAlign.center,
+                                    style:
+                                        Theme.of(context).textTheme.bodyLarge,
+                                  ),
                                 ),
                               ),
                             ],
@@ -253,6 +297,27 @@ class _HomeScreenState extends State<HomeScreen> {
             label: const Text('عميل جديد'),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _shopNameNotice() {
+    final theme = Theme.of(context);
+    return Card(
+      color: theme.colorScheme.secondaryContainer,
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        leading: const Icon(Icons.storefront_outlined),
+        title: const Text('أضف اسم البقالة'),
+        subtitle: const Text('سيظهر في آخر كل رسالة تصل للعميل'),
+        trailing: const Icon(Icons.chevron_left),
+        onTap: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const SettingsScreen()),
+          );
+          await _load();
+        },
       ),
     );
   }
@@ -321,6 +386,8 @@ class _HomeScreenState extends State<HomeScreen> {
       child: ListTile(
         onTap: () => _open(c.id!),
         leading: CircleAvatar(
+          backgroundColor: _avatarColor(c.name),
+          foregroundColor: Colors.white,
           child: Text(c.name.isEmpty ? '?' : c.name.substring(0, 1)),
         ),
         title: Text(

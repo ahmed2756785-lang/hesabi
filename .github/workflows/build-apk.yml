@@ -51,6 +51,9 @@ jobs:
           if 'RECORD_AUDIO' not in s:
               s = s.replace('<application', perms + '<application', 1)
           s = re.sub(r'android:label="[^"]*"', 'android:label="حسابي"', s, count=1)
+          # Customer data must not leave the device through adb or cloud backup.
+          if 'allowBackup' not in s:
+              s = re.sub(r'<application\b', '<application android:allowBackup="false"', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
           PY
       - name: Apply launcher icons and activity changes

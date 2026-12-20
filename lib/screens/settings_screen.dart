@@ -6,7 +6,7 @@ import '../services/app_settings.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/pin_dialogs.dart';
 
-const _appVersion = '1.1.0';
+const _appVersion = '1.3.0';
 const _developerName = 'أحمد علي الأحرق';
 const _developerPhone = '730591304';
 
@@ -20,6 +20,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final _shop = TextEditingController();
   bool _autoSms = true;
+  String _smsMode = 'direct';
   bool _pinEnabled = false;
   bool _biometric = false;
   bool _biometricAvailable = false;
@@ -40,6 +41,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _load() async {
     final name = await AppSettings.shopName();
     final auto = await AppSettings.autoSms();
+    final mode = await AppSettings.smsMode();
     final pin = await AppLock.isEnabled();
     final bio = await AppLock.biometricEnabled();
     final bioAvailable = await AppLock.biometricAvailable();
@@ -47,6 +49,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       _shop.text = name;
       _autoSms = auto;
+      _smsMode = mode;
       _pinEnabled = pin;
       _biometric = bio;
       _biometricAvailable = bioAvailable;
@@ -59,6 +62,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await AppSettings.save(
       shopName: name.isEmpty ? AppSettings.defaultShopName : name,
       autoSms: _autoSms,
+      smsMode: _smsMode,
     );
     _snack('تم حفظ الإعدادات');
   }
@@ -164,7 +168,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'على iOS يتم فتح تطبيق الرسائل بالنص جاهزاً.',
                   ),
                 ),
+                const SizedBox(height: 16),
+                Text('طريقة إرسال الرسائل', style: theme.textTheme.titleSmall),
                 const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(
+                      value: 'direct',
+                      label: Text('إرسال مباشر'),
+                      icon: Icon(Icons.send_outlined),
+                    ),
+                    ButtonSegment(
+                      value: 'composer',
+                      label: Text('تطبيق الرسائل'),
+                      icon: Icon(Icons.sms_outlined),
+                    ),
+                  ],
+                  selected: {_smsMode},
+                  onSelectionChanged: (s) => setState(() => _smsMode = s.first),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _smsMode == 'direct'
+                      ? 'يرسل التطبيق الرسالة بنفسه. وقد لا تظهر في مجلد "المرسلة" في تطبيق الرسائل، بحسب إصدار أندرويد وهاتفك.'
+                      : 'يفتح التطبيق تطبيق الرسائل والنص جاهز، فتضغط إرسال، وتظهر الرسالة في تطبيق الرسائل بوضوح. يتابع التطبيق حالتها في سجل الرسائل.',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 16),
                 FilledButton(
                   onPressed: _saveShop,
                   child: const Padding(
@@ -180,7 +210,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onChanged: _togglePin,
                   title: const Text('قفل التطبيق برمز PIN'),
                   subtitle: const Text(
-                    'يُطلب الرمز عند فتح التطبيق وعند العودة إليه.',
+                    'يُطلب الرمز عند فتح التطبيق وعند العودة إليه. '
+                    'بعد 5 محاولات خاطئة يتوقف الإدخال مؤقتاً.',
                   ),
                 ),
                 if (_pinEnabled) ...[

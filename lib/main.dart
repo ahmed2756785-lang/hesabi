@@ -13,7 +13,7 @@ void main() {
 class HesabiApp extends StatelessWidget {
   const HesabiApp({super.key});
 
-  static const _seed = Color(0xFF0F766E);
+  static const _seed = Color(0xFF4338CA);
 
   @override
   Widget build(BuildContext context) {

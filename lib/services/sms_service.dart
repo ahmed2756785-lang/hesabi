@@ -6,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../utils/format.dart';
+import 'app_settings.dart';
 import 'database.dart';
 import 'voice_parser.dart';
 
@@ -84,8 +85,14 @@ class SmsService {
       buffer.writeln('تم تسديد الدين بالكامل، شكراً لكم.');
     }
 
-    buffer.write('شكراً لتعاملكم معنا - $shopName');
+    buffer.write('شكراً لتعاملكم معنا${_signature(shopName)}');
     return buffer.toString();
+  }
+
+  /// The shop's name on its own line at the end of every message.
+  static String _signature(String shopName) {
+    final name = shopName.trim();
+    return name.isEmpty ? '' : '\n$name';
   }
 
   /// Full account statement, sent on demand.
@@ -105,11 +112,13 @@ class SmsService {
       remainingLine = 'حسابكم خالٍ من الديون، شكراً لكم.';
     }
 
+    final shop = shopName.trim();
+    final header = shop.isEmpty ? 'كشف حسابكم:' : 'كشف حسابكم لدى $shop:';
     return 'السلام عليكم $customerName،\n'
-        'كشف حسابكم لدى $shopName:\n'
+        '$header\n'
         'إجمالي الديون: ${formatMoney(totalDebt)}\n'
         'إجمالي المدفوع: ${formatMoney(totalPaid)}\n'
-        '$remainingLine';
+        '$remainingLine${_signature(shopName)}';
   }
 
   /// Sends the text, records it in the message log, and returns the outcome.
@@ -134,7 +143,8 @@ class SmsService {
       return const SmsOutcome(SmsStatus.failed, error: error);
     }
 
-    if (!Platform.isAndroid) {
+    final mode = await AppSettings.smsMode();
+    if (!Platform.isAndroid || mode == 'composer') {
       await openComposer(number, message);
       await db.addSmsLog(
         customerId: customerId,
