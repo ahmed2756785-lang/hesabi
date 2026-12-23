@@ -157,6 +157,16 @@ class AppDatabase {
     await db.delete('entries', where: 'id = ?', whereArgs: [id]);
   }
 
+  /// Number of entries, optionally only debts or only payments.
+  Future<int> countEntries({EntryType? type}) async {
+    final db = await _database;
+    final rows = type == null
+        ? await db.rawQuery('SELECT COUNT(*) AS c FROM entries')
+        : await db.rawQuery(
+            'SELECT COUNT(*) AS c FROM entries WHERE type = ?', [type.name]);
+    return (rows.first['c'] as int?) ?? 0;
+  }
+
   // ---- Backup ----
 
   /// Every customer with all of their entries, one section per customer.

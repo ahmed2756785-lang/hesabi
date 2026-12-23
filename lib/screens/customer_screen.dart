@@ -3,6 +3,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../models/models.dart';
 import '../services/app_settings.dart';
+import '../services/badges.dart';
 import '../services/database.dart';
 import '../services/sms_service.dart';
 import '../services/statement_pdf.dart';
@@ -12,6 +13,7 @@ import '../widgets/customer_form.dart';
 import '../widgets/sms_preview_dialog.dart';
 import '../widgets/voice_dialog.dart';
 import '../widgets/voice_lines_dialog.dart';
+import 'badge_unlock_screen.dart';
 import 'entry_sheet.dart';
 import 'sms_log_screen.dart';
 
@@ -98,6 +100,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
       await _sendPaymentSms(total);
     }
     _snack('تم تسجيل ${rows.length} عمليات');
+    if (mounted) {
+      await showEarnedBadges(context, BadgeTrigger.entrySaved, customerId: s.customer.id);
+    }
   }
 
   Future<void> _openSheet({
@@ -125,6 +130,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
       if (await AppSettings.autoSms()) {
         await _sendPaymentSms(saved.amount);
       }
+    }
+    if (mounted) {
+      await showEarnedBadges(context, BadgeTrigger.entrySaved, customerId: s.customer.id);
     }
   }
 

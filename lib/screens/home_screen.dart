@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../services/app_settings.dart';
+import '../services/badges.dart';
 import '../services/database.dart';
 import '../services/voice_parser.dart';
 import '../utils/format.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/customer_form.dart';
 import '../widgets/voice_dialog.dart';
+import 'badge_unlock_screen.dart';
 import 'customer_screen.dart';
 import 'settings_screen.dart';
 
@@ -96,6 +98,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final id = await showCustomerForm(context);
     if (id == null || !mounted) return;
     await _load();
+    if (!mounted) return;
+    await showEarnedBadges(context, BadgeTrigger.customerAdded);
     if (!mounted) return;
     await _open(id);
   }

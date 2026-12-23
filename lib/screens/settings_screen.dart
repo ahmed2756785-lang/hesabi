@@ -4,8 +4,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/app_lock.dart';
 import '../services/app_settings.dart';
 import '../services/backup_service.dart';
+import '../services/badges.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/pin_dialogs.dart';
+import 'badge_unlock_screen.dart';
 import 'terms_screen.dart';
 
 const _appVersion = '1.4.0';
@@ -117,6 +119,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _backup() async {
     try {
       await BackupService.share();
+      if (mounted) {
+        await showEarnedBadges(context, BadgeTrigger.backupExported);
+      }
     } catch (e) {
       _snack('تعذر إنشاء النسخة الاحتياطية: $e');
     }
