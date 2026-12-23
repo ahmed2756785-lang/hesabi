@@ -49,9 +49,12 @@ class TiltController extends ChangeNotifier {
 
   /// Aims at a point on the badge. [nx] and [ny] are normalized to -1..1 from
   /// its centre. The side under the finger comes toward the viewer.
+  /// With this matrix convention (z grows away from the viewer), a positive
+  /// turn about Y brings the right edge forward, and a negative turn about X
+  /// brings the bottom edge forward.
   void aimAt(double nx, double ny) {
-    turnY.target = -_unit(nx) * maxTilt;
-    turnX.target = _unit(ny) * maxTilt;
+    turnY.target = _unit(nx) * maxTilt;
+    turnX.target = -_unit(ny) * maxTilt;
     notifyListeners();
   }
 

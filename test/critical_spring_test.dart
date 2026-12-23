@@ -46,8 +46,8 @@ void main() {
     expect(TiltController.maxTilt, closeTo(12 * math.pi / 180, 1e-12));
 
     final t = TiltController()..aimAt(5, -5);
-    expect(t.turnY.target, closeTo(-TiltController.maxTilt, 1e-12));
-    expect(t.turnX.target, closeTo(-TiltController.maxTilt, 1e-12));
+    expect(t.turnY.target, closeTo(TiltController.maxTilt, 1e-12));
+    expect(t.turnX.target, closeTo(TiltController.maxTilt, 1e-12));
 
     for (var i = 0; i < 600; i++) {
       t.step(1 / 60);
@@ -55,9 +55,13 @@ void main() {
       expect(t.turnY.position.abs(), lessThanOrEqualTo(TiltController.maxTilt + 1e-9));
     }
 
-    // Finger on the right: the right side comes forward, so the Y turn is negative.
+    // Finger on the right: the right side comes forward, so the Y turn is positive.
     final right = TiltController()..aimAt(1, 0);
-    expect(right.turnY.target, lessThan(0));
+    expect(right.turnY.target, greaterThan(0));
+
+    // Finger low: the bottom side comes forward, so the X turn is negative.
+    final low = TiltController()..aimAt(0, 1);
+    expect(low.turnX.target, lessThan(0));
 
     t.release();
     expect(t.turnX.target, 0);
